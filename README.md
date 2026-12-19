@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo/lockup-dark.svg"><img src="assets/logo/lockup.svg" alt="snekpm" height="72"></picture>
+# <img src="assets/logo/banner.svg" alt="snekpm" height="96">
 
 A package manager for the [Rattle](https://github.com/anthropics/rattle) language that shows what each package asks you to trust.
 
