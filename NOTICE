@@ -1,0 +1,5 @@
+rtpm is an unofficial project. It is not affiliated with or endorsed by Anthropic.
+
+tests/fixtures/digits.BUILD.bazel is from https://github.com/anthropics/rattle
+(rattle/tests/prover/axioms/digits/BUILD.bazel), Copyright 2026 Anthropic PBC, under the Apache License 2.0.
+Its `load` was changed to name the `@rattle` module.
