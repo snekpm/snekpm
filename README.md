@@ -62,7 +62,7 @@ Commit all of these but `.rtpm/`.
 |---|---|
 | `rtpm.toml`, `BUILD.bazel`, `src/`, `specs/`, `proofs/` | you |
 | `rtpm.lock`, `MODULE.bazel`, `rtpm.bzl` | rtpm |
-| `.rtpm/` | rtpm: the fetched packages |
+| `.rtpm/` | rtpm: the fetched packages, and Bazel's links to what it built, such as `.rtpm/bazel-bin` |
 
 In `BUILD.bazel`, use `deps = DEPS` and `axioms = AXIOMS` from `rtpm.bzl`, so that they follow `rtpm.toml`.
 

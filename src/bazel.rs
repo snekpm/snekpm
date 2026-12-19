@@ -120,7 +120,12 @@ pub fn command(root: &Path, verb: &str, package: &str, extra: &[String]) -> Resu
         .args(["--nosystem_rc", "--nohome_rc", "--noworkspace_rc", verb]);
     // These follow the user's options, so that they win. Bazel's own lock can hold commands that it runs
     // while fetching, so a cloned project's is never used.
-    let ours = [format!("--override_module=rattle={}", module.display()), "--lockfile_mode=off".to_owned()];
+    let ours = [
+        format!("--override_module=rattle={}", module.display()),
+        "--lockfile_mode=off".to_owned(),
+        // Its links to what it built go where the audit and `//...` don't look, so any other link is refused.
+        "--symlink_prefix=.rtpm/bazel-".to_owned(),
+    ];
     let target = format!("//:{package}");
     // For `run`, what follows `--` goes to the program.
     if verb == "run" {

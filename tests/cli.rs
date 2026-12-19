@@ -383,7 +383,7 @@ fn builds_only_what_passes_the_audit() {
         output.contains("BAZEL --nosystem_rc --nohome_rc --noworkspace_rc build --override_module=rattle="),
         "{output}"
     );
-    assert!(output.contains(" --lockfile_mode=off //:app //..."), "{output}");
+    assert!(output.contains(" --lockfile_mode=off --symlink_prefix=.rtpm/bazel- //:app //..."), "{output}");
     // Ours come last, so they win.
     assert!(all(&build(&["build", "--", "--lockfile_mode=update"])).contains("=update --override_module="));
     assert!(all(&build(&["run", "--", "a"])).trim().ends_with("//:app -- a"));
@@ -577,26 +577,25 @@ fn a_script_called_build_is_fine() {
 
 #[test]
 #[cfg(unix)]
-fn trusts_only_links_that_bazel_made() {
-    use std::os::unix::fs::symlink;
+fn refuses_links_even_with_bazels_names() {
     let world = World::new();
     world.ok(".", &["new", "app"]);
     fs::create_dir_all(world.path("out/execroot/_main/bin")).unwrap();
-    symlink(world.path("out/execroot/_main/bin"), world.path("app/bazel-bin")).unwrap();
-    world.ok("app", &["audit"]);
-
-    fs::create_dir_all(world.path("app/execroot/x")).unwrap();
-    let inside = world.path("app/execroot/x");
-    let elsewhere = world.path("out/execroot/_main/bin");
-    for (name, target) in [
-        ("bazel-evil", elsewhere.as_path()),
-        ("bazel-out", Path::new("execroot/x")),
-        ("bazel-testlogs", inside.as_path()),
-        ("bazel-app", Path::new("/tmp")),
-    ] {
+    for name in ["bazel-bin", "bazel-app", "other"] {
         let link = world.path("app").join(name);
-        symlink(target, &link).unwrap();
+        std::os::unix::fs::symlink(world.path("out/execroot/_main/bin"), &link).unwrap();
         world.fails("app", &["audit"], 1, "a symlink");
         fs::remove_file(link).unwrap();
     }
+}
+
+#[test]
+fn a_folder_called_build_bazel_hides_nothing() {
+    let world = World::new();
+    world.ok(".", &["new", "app"]);
+    fs::create_dir_all(world.path("app/x/BUILD.bazel")).unwrap();
+    fs::write(world.path("app/x/build"), "genrule()\n").unwrap();
+    // Only where capitals don't matter does Bazel read it.
+    let is_build_file = world.path("app/x/BUILD").exists();
+    assert_eq!(world.rtpm("app", &["audit"]).status.success(), !is_build_file);
 }

@@ -217,10 +217,10 @@ impl<'a> Scan<'a> {
                 self.folders.insert(folder.to_owned());
             }
         }
-        for path in files {
+        for path in files.clone() {
             let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
             self.file = path;
-            self.special(&name)?;
+            self.special(&name, &files)?;
             if !matches!(name.as_str(), "BUILD" | "BUILD.bazel") && self.file != bazel::MODULE {
                 continue;
             }
@@ -267,7 +267,7 @@ impl<'a> Scan<'a> {
     }
 
     /// Reports files that change what Bazel does without being a build file.
-    fn special(&mut self, name: &str) -> Result<()> {
+    fn special(&mut self, name: &str, files: &[String]) -> Result<()> {
         if let Some(real) = SPECIAL.iter().find(|it| it.eq_ignore_ascii_case(name) && **it != name) {
             let detail = format!("some file systems would read this as {real}");
             if *real != "BUILD" {
@@ -275,8 +275,9 @@ impl<'a> Scan<'a> {
             } else if self.subject.is_local {
                 // Scripts are often called `build`. In a dependency, no label can reach one, since its folder
                 // isn't known. Here `//...` would, but only if capitals don't matter and no BUILD.bazel wins.
-                let folder = self.subject.dir.join(&self.file).with_file_name("");
-                if folder.join("BUILD").exists() && !folder.join("BUILD.bazel").exists() {
+                let is_build_file = self.subject.dir.join(&self.file).with_file_name("BUILD").exists();
+                let beside = self.file.strip_suffix(name).unwrap_or_default().to_owned() + "BUILD.bazel";
+                if is_build_file && !files.contains(&beside) {
                     self.unknown(1, format!("{detail}, and this is one, so rename it"));
                 }
             }
@@ -329,29 +330,14 @@ impl<'a> Scan<'a> {
                     folders.push(path);
                 } else if kind.is_file() {
                     found.push(path);
-                } else if kind.is_symlink() && !self.is_bazels_link(&path) {
+                } else if kind.is_symlink() {
                     self.file = path;
-                    self.unknown(
-                        1,
-                        "a symlink, which the audit doesn't follow. If an old Bazel run left it, delete it".into(),
-                    );
+                    self.unknown(1, "a symlink, which the audit doesn't follow. If Bazel left it, delete it".into());
                 }
             }
         }
         found.sort();
         Ok(found)
-    }
-
-    /// Whether it is a link that Bazel makes to its output. One that a project brought along could lead
-    /// to build files, so the name isn't enough.
-    fn is_bazels_link(&self, path: &str) -> bool {
-        let Ok(root) = self.subject.dir.canonicalize() else { return false };
-        let workspace = root.file_name().and_then(|it| it.to_str()).unwrap_or_default();
-        let is_named =
-            path.strip_prefix("bazel-").is_some_and(|it| ["bin", "out", "testlogs", workspace].contains(&it));
-        let Ok(target) = fs::read_link(root.join(path)) else { return false };
-        let is_inside = target.canonicalize().is_ok_and(|it| it.starts_with(&root));
-        is_named && target.is_absolute() && target.components().any(|it| it.as_os_str() == "execroot") && !is_inside
     }
 
     fn add(&mut self, category: Category, line: usize, detail: String) {
