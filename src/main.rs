@@ -1,4 +1,4 @@
-//! rtpm, an unofficial package manager for the Rattle language.
+//! snekpm, an unofficial package manager for the Rattle language.
 
 mod audit;
 mod bazel;
@@ -43,9 +43,9 @@ enum Action {
     Add(Add),
     /// Remove a dependency.
     Remove { name: String },
-    /// Fetch what rtpm.lock names, and write the Bazel files.
+    /// Fetch what snekpm.lock names, and write the Bazel files.
     Install {
-        /// Fail, rather than change rtpm.lock.
+        /// Fail, rather than change snekpm.lock.
         #[arg(long)]
         frozen: bool,
     },
@@ -123,11 +123,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Action::Install { frozen } => {
             let manifest = Manifest::load(root)?;
             let lock = Lock::load(root)?;
-            ensure!(!frozen || lock.is_some(), "there is no rtpm.lock");
+            ensure!(!frozen || lock.is_some(), "there is no snekpm.lock");
             let lock = lock.unwrap_or_default();
             let packages = store::resolve(root, &manifest, &lock, Mode::Fetch)?;
             if frozen {
-                ensure!(Lock::of(&packages).packages == lock.packages, "rtpm.lock is out of date");
+                ensure!(Lock::of(&packages).packages == lock.packages, "snekpm.lock is out of date");
             }
             save(root, None, &manifest, &packages)?;
             println!("installed {} packages", packages.len());
@@ -174,13 +174,13 @@ fn new(path: &Path, bin: bool) -> Result<()> {
     ensure!(!path.exists(), "{} already exists", path.display());
     let kind = if bin { "bin" } else { "lib" };
     let text = format!(
-        "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nkind = \"{kind}\"\n\n[dependencies]\n\n# What you accept from this package and its dependencies. See `rtpm audit`.\n[audit]\nallow-axioms = []\nallow-foreign = []\nallow-unproved = []\nallow-unknown = []\n"
+        "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nkind = \"{kind}\"\n\n[dependencies]\n\n# What you accept from this package and its dependencies. See `snekpm audit`.\n[audit]\nallow-axioms = []\nallow-foreign = []\nallow-unproved = []\nallow-unknown = []\n"
     );
     let manifest = Manifest::parse(&text)?;
     fs::create_dir_all(path.join("src"))?;
     let (file, source) = if bin { ("src/main.rt", "fn main() {}\n") } else { ("src/lib.rt", "") };
     fs::write(path.join(file), source)?;
-    fs::write(path.join(".gitignore"), "/.rtpm/\n/bazel-*\n")?;
+    fs::write(path.join(".gitignore"), "/.snekpm/\n/bazel-*\n")?;
     fs::write(path.join("BUILD.bazel"), bazel::render_build(&manifest))?;
     save(path, Some(&text), &manifest, &[])?;
     println!("made {}", path.display());
@@ -214,7 +214,7 @@ fn add(root: &Path, options: &Add) -> Result<ExitCode> {
             Manifest::parse(&probe)?;
             let peek = tempfile::tempdir()?;
             git::export(url, &want, peek.path())?;
-            Manifest::load(peek.path()).context("it isn't an rtpm package")?.package.name
+            Manifest::load(peek.path()).context("it isn't a snekpm package")?.package.name
         }
         (None, None) => bail!("give a Git URL or --path"),
     };
@@ -231,7 +231,7 @@ fn add(root: &Path, options: &Add) -> Result<ExitCode> {
     let report = audit::audit(&subjects, &manifest.audit)?;
     if !report.passed && !options.force {
         report.print();
-        println!("\n`{name}` was not added. Change [audit] in rtpm.toml first, or use --force.");
+        println!("\n`{name}` was not added. Change [audit] in snekpm.toml first, or use --force.");
         return Ok(ExitCode::from(1));
     }
     save(root, Some(&text), &manifest, &packages)?;
@@ -271,21 +271,21 @@ fn summarize(report: &Report) {
     } else {
         let counts: Vec<_> =
             counts.iter().map(|(it, count)| format!("{count} {}", format!("{it:?}").to_lowercase())).collect();
-        println!("audit: not allowed: {}. Run `rtpm audit` for details.", counts.join(", "));
+        println!("audit: not allowed: {}. Run `snekpm audit` for details.", counts.join(", "));
     }
 }
 
-/// Audits exactly the files that rtpm.lock names, so it fails if they aren't what is installed.
+/// Audits exactly the files that snekpm.lock names, so it fails if they aren't what is installed.
 fn audit_installed(root: &Path) -> Result<Report> {
     let manifest = Manifest::load(root)?;
-    let lock = Lock::load(root)?.context("there is no rtpm.lock, so run `rtpm install`")?;
+    let lock = Lock::load(root)?.context("there is no snekpm.lock, so run `snekpm install`")?;
     let packages = store::resolve(root, &manifest, &lock, Mode::Offline)?;
-    ensure!(Lock::of(&packages).packages == lock.packages, "rtpm.lock is out of date, so run `rtpm install`");
+    ensure!(Lock::of(&packages).packages == lock.packages, "snekpm.lock is out of date, so run `snekpm install`");
     let current = |name: &str, text: String| fs::read_to_string(root.join(name)).is_ok_and(|it| it == text);
     ensure!(
         current(bazel::MODULE, bazel::render_module(&manifest, &packages))
             && current(bazel::DEFS, bazel::render_defs(&manifest)),
-        "the Bazel files are out of date, so run `rtpm install`"
+        "the Bazel files are out of date, so run `snekpm install`"
     );
     check(root, &manifest, &packages)
 }

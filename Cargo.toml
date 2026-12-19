@@ -1,5 +1,5 @@
 [package]
-name = "rtpm-cli"
+name = "snekpm"
 version = "0.1.0"
 edition = "2024"
 description = "A package manager with a built-in trust audit for the Rattle language (unofficial)"
@@ -7,7 +7,7 @@ license = "Apache-2.0"
 publish = false
 
 [[bin]]
-name = "rtpm"
+name = "snekpm"
 path = "src/main.rs"
 
 [dependencies]

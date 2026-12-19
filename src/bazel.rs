@@ -1,4 +1,4 @@
-//! The Bazel files that rtpm writes, and how it runs Bazel.
+//! The Bazel files that snekpm writes, and how it runs Bazel.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,16 +9,16 @@ use anyhow::{Context, Result, ensure};
 use crate::manifest::{Kind, Manifest};
 use crate::store::Resolved;
 
-pub const DEFS: &str = "rtpm.bzl";
+pub const DEFS: &str = "snekpm.bzl";
 pub const MODULE: &str = "MODULE.bazel";
-const MARK: &str = "# Written by rtpm from rtpm.toml. Don't edit it.\n";
+const MARK: &str = "# Written by snekpm from snekpm.toml. Don't edit it.\n";
 /// The version that Rattle pins.
 pub const BAZEL_VERSION: &str = "9.3.1";
 
 /// Overrides go by a module's name, so a package with a bare name could replace a module that Rattle
 /// uses, such as rules_rust. With the prefix, it can't.
 pub fn module_name(package: &str) -> String {
-    format!("rtpm_{package}")
+    format!("snekpm_{package}")
 }
 
 pub fn label(package: &str) -> String {
@@ -28,7 +28,7 @@ pub fn label(package: &str) -> String {
 /// Writes one of the package's own files, but never through a symlink, which could lead out of it.
 pub fn write_file(path: &Path, text: &str) -> Result<()> {
     let is_symlink = fs::symlink_metadata(path).is_ok_and(|it| it.is_symlink());
-    ensure!(!is_symlink, "{} is a symlink, so rtpm won't write to it", path.display());
+    ensure!(!is_symlink, "{} is a symlink, so snekpm won't write to it", path.display());
     fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
 }
 
@@ -37,7 +37,7 @@ fn list(items: impl Iterator<Item = String>) -> String {
     if items.is_empty() { "[]".to_owned() } else { format!("[\n{items}]") }
 }
 
-/// `rtpm.bzl`, which depends only on the package's own manifest. The audit compares it with this.
+/// `snekpm.bzl`, which depends only on the package's own manifest. The audit compares it with this.
 pub fn render_defs(manifest: &Manifest) -> String {
     let labels = manifest.dependencies.keys().map(|it| label(it));
     let deps = list(std::iter::once("@rattle//library/std".to_owned()).chain(labels));
@@ -49,7 +49,7 @@ pub fn render_defs(manifest: &Manifest) -> String {
 pub fn render_module(manifest: &Manifest, packages: &[Resolved]) -> String {
     let package = &manifest.package;
     let mut text = format!(
-        "{MARK}\nmodule(\n    name = \"{}\",\n    version = \"{}\",\n)\n\n# rtpm finds it through RATTLE_HOME.\nbazel_dep(name = \"rattle\")\n",
+        "{MARK}\nmodule(\n    name = \"{}\",\n    version = \"{}\",\n)\n\n# snekpm finds it through RATTLE_HOME.\nbazel_dep(name = \"rattle\")\n",
         module_name(&package.name),
         package.version
     );
@@ -69,16 +69,16 @@ pub fn render_module(manifest: &Manifest, packages: &[Resolved]) -> String {
 pub fn render_build(manifest: &Manifest) -> String {
     let rule = if manifest.package.kind == Kind::Bin { "rattle_binary" } else { "rattle_library" };
     format!(
-        "load(\"@rattle//bazel:rules.bzl\", \"{rule}\")\nload(\"//:rtpm.bzl\", \"AXIOMS\", \"DEPS\")\n\n{rule}(\n    name = \"{}\",\n    axioms = AXIOMS,\n    deps = DEPS,\n)\n",
+        "load(\"@rattle//bazel:rules.bzl\", \"{rule}\")\nload(\"//:snekpm.bzl\", \"AXIOMS\", \"DEPS\")\n\n{rule}(\n    name = \"{}\",\n    axioms = AXIOMS,\n    deps = DEPS,\n)\n",
         manifest.package.name
     )
 }
 
-/// Fails if a file that rtpm would replace was written by someone else.
+/// Fails if a file that snekpm would replace was written by someone else.
 pub fn check_ours(root: &Path) -> Result<()> {
     for name in [MODULE, DEFS] {
         if let Ok(text) = fs::read_to_string(root.join(name)) {
-            ensure!(text.starts_with(MARK), "rtpm writes {name}, but this one isn't its own, so move it away first");
+            ensure!(text.starts_with(MARK), "snekpm writes {name}, but this one isn't its own, so move it away first");
         }
     }
     Ok(())
@@ -86,7 +86,7 @@ pub fn check_ours(root: &Path) -> Result<()> {
 
 /// Whether a `.bazelignore` has the store's folder, spelled just as Bazel needs it.
 pub fn ignores_store(text: &str) -> bool {
-    text.split('\n').any(|it| it == ".rtpm")
+    text.split('\n').any(|it| it == ".snekpm")
 }
 
 pub fn write(root: &Path, manifest: &Manifest, packages: &[Resolved]) -> Result<()> {
@@ -99,7 +99,7 @@ pub fn write(root: &Path, manifest: &Manifest, packages: &[Resolved]) -> Result<
     // Otherwise `//...` would also build what is in the store.
     let ignored = fs::read_to_string(root.join(".bazelignore")).unwrap_or_default();
     if !ignores_store(&ignored) {
-        write_file(&root.join(".bazelignore"), &format!(".rtpm\n{ignored}"))?;
+        write_file(&root.join(".bazelignore"), &format!(".snekpm\n{ignored}"))?;
     }
     Ok(())
 }
@@ -111,7 +111,7 @@ pub fn command(root: &Path, verb: &str, package: &str, extra: &[String]) -> Resu
     )?;
     let module = home.join("rattle").canonicalize().context("RATTLE_HOME has no rattle folder")?;
     ensure!(module.join(MODULE).is_file(), "{} isn't Rattle's Bazel module", module.display());
-    let mut command = Command::new(std::env::var_os("RTPM_BAZEL").unwrap_or_else(|| "bazel".into()));
+    let mut command = Command::new(std::env::var_os("SNEKPM_BAZEL").unwrap_or_else(|| "bazel".into()));
     command
         .current_dir(root)
         // Bazelisk would otherwise run the package's own tools/bazel, or a Bazel that it names.
@@ -124,7 +124,7 @@ pub fn command(root: &Path, verb: &str, package: &str, extra: &[String]) -> Resu
         format!("--override_module=rattle={}", module.display()),
         "--lockfile_mode=off".to_owned(),
         // Its links to what it built go where the audit and `//...` don't look, so any other link is refused.
-        "--symlink_prefix=.rtpm/bazel-".to_owned(),
+        "--symlink_prefix=.snekpm/bazel-".to_owned(),
     ];
     let target = format!("//:{package}");
     // For `run`, what follows `--` goes to the program.

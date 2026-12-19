@@ -257,11 +257,11 @@ impl<'a> Scan<'a> {
         let ignored = fs::read_to_string(self.subject.dir.join(".bazelignore")).unwrap_or_default();
         if self.subject.is_local && !bazel::ignores_store(&ignored) {
             self.file = ".bazelignore".to_owned();
-            self.unknown(1, "this has to list .rtpm, so run `rtpm install` in the package".to_owned());
+            self.unknown(1, "this has to list .snekpm, so run `snekpm install` in the package".to_owned());
         }
         if !has_module {
             self.file = bazel::MODULE.to_owned();
-            self.unknown(1, "this file is missing, so run `rtpm install` in the package".to_owned());
+            self.unknown(1, "this file is missing, so run `snekpm install` in the package".to_owned());
         }
         Ok(self.findings)
     }
@@ -293,7 +293,7 @@ impl<'a> Scan<'a> {
             }
             ".bazelignore" if self.subject.is_local => {
                 let text = fs::read_to_string(self.subject.dir.join(&self.file)).unwrap_or_default();
-                if text.split('\n').any(|it| !matches!(it, "" | ".rtpm")) {
+                if text.split('\n').any(|it| !matches!(it, "" | ".snekpm")) {
                     self.unknown(1, "this hides folders from the build, so their proofs aren't checked".into());
                 }
             }
@@ -326,7 +326,7 @@ impl<'a> Scan<'a> {
                 };
                 let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
                 let kind = entry.file_type()?;
-                if kind.is_dir() && path != ".git" && path != ".rtpm" {
+                if kind.is_dir() && path != ".git" && path != ".snekpm" {
                     folders.push(path);
                 } else if kind.is_file() {
                     found.push(path);
@@ -374,7 +374,7 @@ impl<'a> Scan<'a> {
             let known: &[&str] = match function {
                 "module" => &["name", "version"],
                 "bazel_dep" => &["name"],
-                // Bazel uses only the root's, and rtpm writes that one.
+                // Bazel uses only the root's, and snekpm writes that one.
                 "local_path_override" => &["module_name", "path"],
                 _ => {
                     self.unknown(line, format!("`{function}` in a module may run code as soon as Bazel loads it"));
@@ -449,7 +449,7 @@ impl<'a> Scan<'a> {
             self.macros.remove(local);
             if let Some((_, rule)) = MACROS.iter().find(|it| **it == (from, *name)) {
                 self.macros.insert(local.clone(), rule);
-            } else if from == "//:rtpm.bzl" && matches!(*name, "DEPS" | "AXIOMS") {
+            } else if from == "//:snekpm.bzl" && matches!(*name, "DEPS" | "AXIOMS") {
                 let manifest = self.subject.manifest;
                 let text = fs::read_to_string(self.subject.dir.join(bazel::DEFS)).unwrap_or_default();
                 if text != bazel::render_defs(manifest) {
@@ -683,7 +683,7 @@ impl Report {
         if denied == 0 {
             println!("{packages} audited: the build files declare nothing outside your policy.");
         } else {
-            println!("{packages} audited: {denied} not allowed. To accept one, add it to [audit] in rtpm.toml.");
+            println!("{packages} audited: {denied} not allowed. To accept one, add it to [audit] in snekpm.toml.");
         }
         println!("This read build files only. It checked no proofs, and Rattle's own toolchain is trusted.");
     }

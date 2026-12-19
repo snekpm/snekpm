@@ -1,4 +1,4 @@
-//! Resolves dependencies into `.rtpm/store`, and keeps `rtpm.lock`.
+//! Resolves dependencies into `.snekpm/store`, and keeps `snekpm.lock`.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 use crate::git::{self, Want};
 use crate::manifest::{self, Dependency, Kind, Manifest};
 
-pub const LOCK: &str = "rtpm.lock";
-const STORE: &str = ".rtpm/store";
+pub const LOCK: &str = "snekpm.lock";
+const STORE: &str = ".snekpm/store";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,14 +48,14 @@ impl Lock {
         let text = match fs::read_to_string(root.join(LOCK)) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error).context("cannot read rtpm.lock"),
+            Err(error) => return Err(error).context("cannot read snekpm.lock"),
         };
-        let lock: Self = toml::from_str(&text).context("in rtpm.lock")?;
-        ensure!(lock.version == 1, "rtpm.lock has version {}, which this rtpm doesn't know", lock.version);
+        let lock: Self = toml::from_str(&text).context("in snekpm.lock")?;
+        ensure!(lock.version == 1, "snekpm.lock has version {}, which this snekpm doesn't know", lock.version);
         for it in &lock.packages {
-            manifest::check_name(&it.name).context("in rtpm.lock")?;
+            manifest::check_name(&it.name).context("in snekpm.lock")?;
             if let Some(rev) = &it.rev {
-                manifest::check_rev(rev).context("in rtpm.lock")?;
+                manifest::check_rev(rev).context("in snekpm.lock")?;
             }
         }
         Ok(Some(lock))
@@ -66,7 +66,7 @@ impl Lock {
     }
 
     pub fn render(&self) -> Result<String> {
-        Ok(format!("# Written by rtpm. Commit it, and don't edit it.\n{}", toml::to_string(self)?))
+        Ok(format!("# Written by snekpm. Commit it, and don't edit it.\n{}", toml::to_string(self)?))
     }
 }
 
@@ -86,10 +86,10 @@ enum Origin {
     Remote,
 }
 
-/// The store's folder. A cloned project could have a symlink there, and rtpm deletes things in it.
+/// The store's folder. A cloned project could have a symlink there, and snekpm deletes things in it.
 fn store(root: &Path) -> Result<PathBuf> {
     let store = root.join(STORE);
-    for path in [root.join(".rtpm"), store.clone()] {
+    for path in [root.join(".snekpm"), store.clone()] {
         if let Ok(it) = fs::symlink_metadata(&path) {
             ensure!(it.is_dir(), "{} isn't a plain folder, so delete it first", path.display());
         }
@@ -188,7 +188,7 @@ fn load_git(
         _ => None,
     };
     if let (Some((locked, _)), Some(rev)) = (pinned, &dependency.rev) {
-        ensure!(locked == rev, "rtpm.lock has commit {locked}, but {rev} is wanted");
+        ensure!(locked == rev, "snekpm.lock has commit {locked}, but {rev} is wanted");
     }
     if let Some((rev, hash)) = pinned {
         let dir = folder(rev);
@@ -196,9 +196,9 @@ fn load_git(
         if is_dir && hash_tree(&dir).is_ok_and(|it| it == *hash) {
             return Ok((dir, rev.clone(), hash.clone()));
         }
-        ensure!(mode == Mode::Fetch, "its files are missing or were changed, so run `rtpm install`");
+        ensure!(mode == Mode::Fetch, "its files are missing or were changed, so run `snekpm install`");
     }
-    ensure!(mode == Mode::Fetch, "it isn't in rtpm.lock, so run `rtpm install`");
+    ensure!(mode == Mode::Fetch, "it isn't in snekpm.lock, so run `snekpm install`");
 
     let url = dependency.git.as_deref().context("no URL")?;
     let tag = dependency.tag.as_deref();
@@ -213,7 +213,7 @@ fn load_git(
     let rev = git::export(url, &want, staged.path())?;
     let hash = hash_tree(staged.path())?;
     if let Some((_, expected)) = pinned {
-        ensure!(hash == *expected, "its files have the hash {hash}, but rtpm.lock has {expected}");
+        ensure!(hash == *expected, "its files have the hash {hash}, but snekpm.lock has {expected}");
     }
     let dir = folder(&rev);
     if dir.exists() {

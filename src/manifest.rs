@@ -1,4 +1,4 @@
-//! `rtpm.toml`, the file that a person edits.
+//! `snekpm.toml`, the file that a person edits.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 
-pub const FILE: &str = "rtpm.toml";
+pub const FILE: &str = "snekpm.toml";
 
 /// Names that would collide with Rattle's own module or library crates.
 const RESERVED: [&str; 8] = ["rattle", "core", "os", "access", "heap", "global", "alloc", "std"];
@@ -56,7 +56,7 @@ pub struct Dependency {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case", default)]
 pub struct Policy {
-    /// Logic axioms, which also become `AXIOMS` in `rtpm.bzl`.
+    /// Logic axioms, which also become `AXIOMS` in `snekpm.bzl`.
     pub allow_axioms: Vec<String>,
     /// Packages that may call foreign code or assume its contracts.
     pub allow_foreign: Vec<String>,
