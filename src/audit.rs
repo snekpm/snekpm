@@ -254,6 +254,11 @@ impl<'a> Scan<'a> {
             self.file = "BUILD.bazel".to_owned();
             self.unknown(1, format!("no rattle_library or rattle_binary here is named `{name}`"));
         }
+        let ignored = fs::read_to_string(self.subject.dir.join(".bazelignore")).unwrap_or_default();
+        if self.subject.is_local && !bazel::ignores_store(&ignored) {
+            self.file = ".bazelignore".to_owned();
+            self.unknown(1, "this has to list .rtpm, so run `rtpm install` in the package".to_owned());
+        }
         if !has_module {
             self.file = bazel::MODULE.to_owned();
             self.unknown(1, "this file is missing, so run `rtpm install` in the package".to_owned());
@@ -268,20 +273,26 @@ impl<'a> Scan<'a> {
             if *real != "BUILD" {
                 self.unknown(1, detail);
             } else if self.subject.is_local {
-                // Scripts are often called `build`. A label can't reach one, since its folder isn't known,
-                // and a BUILD.bazel beside it wins. So only `//...` could, where capitals don't matter.
-                self.add(Category::Note, 1, detail);
+                // Scripts are often called `build`. In a dependency, no label can reach one, since its folder
+                // isn't known. Here `//...` would, but only if capitals don't matter and no BUILD.bazel wins.
+                let folder = self.subject.dir.join(&self.file).with_file_name("");
+                if folder.join("BUILD").exists() && !folder.join("BUILD.bazel").exists() {
+                    self.unknown(1, format!("{detail}, and this is one, so rename it"));
+                }
             }
         }
         let path = self.file.to_ascii_lowercase();
         match path.as_str() {
+            "tools/build_rules/prelude_bazel" => {
+                self.unknown(1, "Bazel adds this file to every build file".into());
+            }
             "repo.bazel" => self.unknown(1, "this file changes how Bazel treats the package".into()),
             "tools/bazel" | ".bazeliskrc" if self.subject.is_local => {
                 self.unknown(1, "this file can replace Bazel itself".into());
             }
             ".bazelignore" if self.subject.is_local => {
                 let text = fs::read_to_string(self.subject.dir.join(&self.file)).unwrap_or_default();
-                if text.lines().any(|it| !matches!(it.trim(), "" | ".rtpm")) {
+                if text.split('\n').any(|it| !matches!(it, "" | ".rtpm")) {
                     self.unknown(1, "this hides folders from the build, so their proofs aren't checked".into());
                 }
             }
@@ -318,14 +329,29 @@ impl<'a> Scan<'a> {
                     folders.push(path);
                 } else if kind.is_file() {
                     found.push(path);
-                } else if kind.is_symlink() && !path.starts_with("bazel-") {
+                } else if kind.is_symlink() && !self.is_bazels_link(&path) {
                     self.file = path;
-                    self.unknown(1, "a symlink, which the audit doesn't follow".into());
+                    self.unknown(
+                        1,
+                        "a symlink, which the audit doesn't follow. If an old Bazel run left it, delete it".into(),
+                    );
                 }
             }
         }
         found.sort();
         Ok(found)
+    }
+
+    /// Whether it is a link that Bazel makes to its output. One that a project brought along could lead
+    /// to build files, so the name isn't enough.
+    fn is_bazels_link(&self, path: &str) -> bool {
+        let Ok(root) = self.subject.dir.canonicalize() else { return false };
+        let workspace = root.file_name().and_then(|it| it.to_str()).unwrap_or_default();
+        let is_named =
+            path.strip_prefix("bazel-").is_some_and(|it| ["bin", "out", "testlogs", workspace].contains(&it));
+        let Ok(target) = fs::read_link(root.join(path)) else { return false };
+        let is_inside = target.canonicalize().is_ok_and(|it| it.starts_with(&root));
+        is_named && target.is_absolute() && target.components().any(|it| it.as_os_str() == "execroot") && !is_inside
     }
 
     fn add(&mut self, category: Category, line: usize, detail: String) {

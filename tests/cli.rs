@@ -481,13 +481,17 @@ fn reports_files_that_replace_bazel() {
     for (file, text) in [
         ("tools/bazel", "#!/bin/sh"),
         ("tools/Bazel", ""),
+        ("tools/build_rules/prelude_bazel", ""),
+        (".bazelignore", ""),
+        (".bazelignore", " .rtpm\n"),
+        (".bazelignore", ".rtpm\r\n"),
         (".bazelignore", ".rtpm\nhidden\n"),
         (".bazeliskrc", ""),
         (".bazelversion", "evil/9.3.1"),
     ] {
         let world = World::new();
         world.ok(".", &["new", "app"]);
-        fs::create_dir_all(world.path("app/tools")).unwrap();
+        fs::create_dir_all(world.path("app/tools/build_rules")).unwrap();
         fs::write(world.path("app").join(file), text).unwrap();
         world.fails("app", &["audit"], 1, "unknown");
     }
@@ -562,8 +566,37 @@ fn a_script_called_build_is_fine() {
     world.ok(".", &["new", "dep"]);
     fs::create_dir_all(world.path("dep/scripts")).unwrap();
     fs::write(world.path("dep/scripts/build"), "#!/bin/sh\n").unwrap();
-    world.ok("dep", &["audit"]);
     world.commit("dep", "v1");
     world.ok(".", &["new", "app"]);
     world.ok("app", &["add", &world.url("dep"), "--tag", "v1"]);
+
+    // In the package that you build, it is fine only where Bazel wouldn't take it for a build file.
+    let is_build_file = world.path("dep/scripts/BUILD").exists();
+    assert_eq!(world.rtpm("dep", &["audit"]).status.success(), !is_build_file);
+}
+
+#[test]
+#[cfg(unix)]
+fn trusts_only_links_that_bazel_made() {
+    use std::os::unix::fs::symlink;
+    let world = World::new();
+    world.ok(".", &["new", "app"]);
+    fs::create_dir_all(world.path("out/execroot/_main/bin")).unwrap();
+    symlink(world.path("out/execroot/_main/bin"), world.path("app/bazel-bin")).unwrap();
+    world.ok("app", &["audit"]);
+
+    fs::create_dir_all(world.path("app/execroot/x")).unwrap();
+    let inside = world.path("app/execroot/x");
+    let elsewhere = world.path("out/execroot/_main/bin");
+    for (name, target) in [
+        ("bazel-evil", elsewhere.as_path()),
+        ("bazel-out", Path::new("execroot/x")),
+        ("bazel-testlogs", inside.as_path()),
+        ("bazel-app", Path::new("/tmp")),
+    ] {
+        let link = world.path("app").join(name);
+        symlink(target, &link).unwrap();
+        world.fails("app", &["audit"], 1, "a symlink");
+        fs::remove_file(link).unwrap();
+    }
 }

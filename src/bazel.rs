@@ -84,6 +84,11 @@ pub fn check_ours(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Whether a `.bazelignore` has the store's folder, spelled just as Bazel needs it.
+pub fn ignores_store(text: &str) -> bool {
+    text.split('\n').any(|it| it == ".rtpm")
+}
+
 pub fn write(root: &Path, manifest: &Manifest, packages: &[Resolved]) -> Result<()> {
     check_ours(root)?;
     write_file(&root.join(MODULE), &render_module(manifest, packages))?;
@@ -93,7 +98,7 @@ pub fn write(root: &Path, manifest: &Manifest, packages: &[Resolved]) -> Result<
     }
     // Otherwise `//...` would also build what is in the store.
     let ignored = fs::read_to_string(root.join(".bazelignore")).unwrap_or_default();
-    if !ignored.lines().any(|it| it.trim() == ".rtpm") {
+    if !ignores_store(&ignored) {
         write_file(&root.join(".bazelignore"), &format!(".rtpm\n{ignored}"))?;
     }
     Ok(())
